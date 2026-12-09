@@ -1,568 +1,136 @@
-var CMProOpportunityUtils = Class.create();
-
-CMProOpportunityUtils.prototype = Object.extendsObject(global.AbstractAjaxProcessor, {
-
-    getOpportunityDetails: function() {
-
-        var sysId = this.getParameter('sysparm_opportunity_id');
-
-        var contractType =
-            this.getParameter('sysparm_contract_type') || 'NDA';
-
-        var result = {
-            success: false,
-            data: {},
-            warnings: []
-        };
-
-        if (!sysId) {
-            return JSON.stringify(result);
-        }
-
-        if (contractType != 'NDA' &&
-            contractType != 'MSA' &&
-            contractType != 'SOW') {
-
-            return JSON.stringify(result);
-        }
-
-        var gr = new GlideRecordSecure(
-            'u_contract_legal_staging'
-        );
-
-        if (!gr.get(sysId)) {
-            return JSON.stringify(result);
-        }
-
-        // Common contract dates
-        result.data.start_date =
-            gr.getValue('u_agreement_date') || '';
-
-        result.data.end_date =
-            gr.getValue('u_contract_end_date') || '';
-
-        // Common country
-        result.data.country = this._getReferenceId(
-            'core_country',
-            gr.getValue('u_country')
-        );
-
-        if (gr.getValue('u_country') &&
-            !result.data.country) {
-
-            result.warnings.push(
-                'Matching country not found or ambiguous.'
-            );
-        }
-
-        // Contract-specific mappings
-        if (contractType == 'NDA') {
-            this._mapNDA(gr, result);
-        }
-
-        if (contractType == 'MSA') {
-            this._mapMSA(gr, result);
-        }
-
-        if (contractType == 'SOW') {
-            this._mapSOW(gr, result);
-        }
-
-        result.success = true;
-
-        return JSON.stringify(result);
-    },
-
-    // ==========================================
-    // NDA MAPPING
-    // ==========================================
-
-    _mapNDA: function(gr, result) {
-
-        result.data.legal_address =
-            gr.getValue('u_address') || '';
-
-        // result.data.u_customer_legal_name =
-        //     gr.getValue('u_client_legal_name') || '';
-
-        result.data.company = this._getReferenceId(
-            'core_company',
-            gr.getValue('u_company')
-        );
-
-        if (gr.getValue('u_company') &&
-            !result.data.company) {
-
-            result.warnings.push(
-                'Matching company not found or ambiguous.'
-            );
-        }
-    },
-
-    // ==========================================
-    // MSA MAPPING
-    // ==========================================
-
-    _mapMSA: function(gr, result) {
-
-        // Client legal details
-        result.data.other_party_legal_contact_name =
-            gr.getValue('u_client_legal_name') || '';
-
-        result.data.u_customer_legal_name =
-            gr.getValue('u_client_legal_name') || '';
-
-        result.data.legal_address =
-            gr.getValue('u_client_registered_address') ||
-            gr.getValue('u_address') || '';
-
-        result.data.u_business_of =
-            gr.getValue('u_client_line_of_business') || '';
-
-        // Client contact details
-        result.data.u_client_contact_name =
-            this._getReferenceId(
-                'sys_user',
-                gr.getValue('u_client_s_contact_name')
-            );
-
-        result.data.u_cm_address =
-            gr.getValue('u_client_s_address') || '';
-
-        result.data.u_cm_telephone =
-            gr.getValue('u_client_s_telephone') || '';
-
-        result.data.u_cm_fax =
-            gr.getValue('u_client_s_fax') || '';
-
-        result.data.u_cm_email =
-            gr.getValue('u_client_s_email') || '';
-
-        if (gr.getValue('u_client_s_contact_name') &&
-            !result.data.u_client_contact_name) {
-
-            result.warnings.push(
-                'Matching client contact not found or ambiguous.'
-            );
-        }
-
-        // Service provider details
-        var providerName =
-            gr.getValue('u_service_provider_name') ||
-            gr.getValue('u_company') || '';
-
-        result.data.company = this._getReferenceId(
-            'core_company',
-            providerName
-        );
-
-        if (providerName && !result.data.company) {
-
-            result.warnings.push(
-                'Matching service provider company not found or ambiguous.'
-            );
-        }
-
-        result.data.u_sp_contactname =
-            this._getReferenceId(
-                'sys_user',
-                gr.getValue('u_service_provider_s_contact_name')
-            );
-
-        if (gr.getValue('u_service_provider_s_contact_name') &&
-            !result.data.u_sp_contactname) {
-
-            result.warnings.push(
-                'Matching service provider contact not found or ambiguous.'
-            );
-        }
-
-        result.data.u_sp_address =
-            gr.getValue('u_service_provider_s_address') || '';
-
-        result.data.u_sp_telephone =
-            gr.getValue('u_service_provider_s_telephone') || '';
-
-        result.data.u_sp_fax =
-            gr.getValue('u_service_provider_s_fax') || '';
-
-        result.data.u_sp_email =
-            gr.getValue('u_service_provider_s_email') || '';
-
-        result.data.u_service_provider_address =
-            gr.getValue('u_service_provider_s_location') || '';
-
-        // Dispute resolution
-        result.data.u_clause_dispute_resolution_venue =
-            this._getChoiceValue(
-                gr.getValue('u_dispute_resolution_venue'),
-                ['Dubai', 'Singapore', 'New Delhi', 'Others']
-            );
-
-        if (gr.getValue('u_dispute_resolution_venue') &&
-            !result.data.u_clause_dispute_resolution_venue) {
-
-            result.warnings.push(
-                'Dispute resolution venue does not match an available choice.'
-            );
-        }
-
-        // Governing law
-        result.data.u_state_of = this._getChoiceValue(
-            gr.getValue('u_state_of_governing_law'),
-            [
-                'California',
-                'Texas',
-                'Georgia',
-                'Indiana',
-                'New York',
-                'Uttar Pradesh',
-                'Michigan',
-                'New Jersey'
-            ]
-        );
-
-        if (gr.getValue('u_state_of_governing_law') &&
-            !result.data.u_state_of) {
-
-            result.warnings.push(
-                'State of governing law does not match an available choice.'
-            );
-        }
-
-        result.data.u_courts_of =
-            gr.getValue('u_jurisdiction_of_dispute_resolution') || '';
-
-        result.data.u_courts_in =
-            gr.getValue('u_courts_to_grant_interim') || '';
-
-        // Telephone and fax validation
-        var phoneFields = [
-            'u_cm_telephone',
-            'u_cm_fax',
-            'u_sp_telephone',
-            'u_sp_fax'
-        ];
-
-        for (var i = 0; i < phoneFields.length; i++) {
-
-            if (result.data[phoneFields[i]] == '2147483647') {
-
-                result.data[phoneFields[i]] = '';
-
-                result.warnings.push(
-                    'A telephone or fax value may have exceeded the staging integer limit. Please enter it manually.'
-                );
-            }
-        }
-    },
-
-    // ==========================================
-    // SOW MAPPING
-    // ==========================================
-
-    _mapSOW: function(gr, result) {
-
-        // Reuse common NDA mappings
-        this._mapNDA(gr, result);
-
-        // Additional client legal name reference
-        result.data.u_client_legal_name =
-            this._getReferenceId(
-                'core_company',
-                gr.getValue('u_client_legal_name')
-            );
-
-        if (gr.getValue('u_client_legal_name') &&
-            !result.data.u_client_legal_name) {
-
-            result.warnings.push(
-                'Matching client legal company not found or ambiguous.'
-            );
-        }
-
-        // SOW type
-        result.data.u_sow_type = this._mapChoice(
-            gr.getValue('u_sow_type'),
-            {
-                'hosting services': 'sow_hosting_services',
-                'sow - hosting services': 'sow_hosting_services',
-
-                'outcome based': 'sow_outcome_based',
-                'sow - outcome based': 'sow_outcome_based',
-
-                'milestones': 'sow_milestones',
-                'milestones/deliverables': 'sow_milestones',
-                'milestones / deliverables': 'sow_milestones',
-                'sow - milestones': 'sow_milestones',
-
-                'hourly rate - general': 'sow_hourly_rate_general',
-                'sow - hourly rate - general': 'sow_hourly_rate_general',
-
-                'time based - general': 'sow_time_based_general',
-                'sow - time based - general': 'sow_time_based_general'
-            }
-        );
-
-        if (gr.getValue('u_sow_type') &&
-            !result.data.u_sow_type) {
-
-            result.warnings.push(
-                'SOW Type does not match an available choice.'
-            );
-        }
-
-        // SOW contract details
-        result.data.u_sow_number =
-            gr.getValue('u_sow_number') || '';
-
-        result.data.u_sow_date =
-            gr.getValue('u_sow_date') || '';
-
-        result.data.u_agreement_name =
-            gr.getValue('u_agreement_name') || '';
-
-        result.data.u_term_duration_months =
-            gr.getValue('u_term_duration_months') || '';
-
-        result.data.u_project_start_date =
-            gr.getValue('u_project_start_date') || '';
-
-        result.data.u_total_service_provider =
-            gr.getValue('u_total_service_povider') || '';
-
-        result.data.u_service_location =
-            gr.getValue('u_coforge_personal_service_location') || '';
-
-        // MSA association
-        var msaAttached = gr.getValue('u_msa_attached');
-
-        result.data.u_has_related_msa = '';
-
-        if (msaAttached == '1' || msaAttached == 'true') {
-            result.data.u_has_related_msa = 'Yes';
-        }
-
-        if (msaAttached == '0' || msaAttached == 'false') {
-            result.data.u_has_related_msa = 'No';
-        }
-
-        // Coforge legal entity
-        result.data.u_coforge_legal_entity2 =
-            this._mapChoice(
-                gr.getValue('u_coforge_legal_entity'),
-                {
-                    'finance': 'finance',
-                    'human resources': 'human resources',
-                    'it': 'it',
-                    'legal': 'legal'
-                }
-            );
-
-        if (gr.getValue('u_coforge_legal_entity') &&
-            !result.data.u_coforge_legal_entity2) {
-
-            result.warnings.push(
-                'Coforge Legal Entity does not match an available choice.'
-            );
-        }
-
-        // Hosting details
-        result.data.u_hosting_fees =
-            gr.getValue('u_hosting_fees') || '';
-
-        result.data.u_hosting_service_start_date =
-            gr.getValue('u_hosting_service_start_date') || '';
-
-        result.data.u_payment_frequency =
-            this._mapChoice(
-                gr.getValue('u_payment_frequency'),
-                {
-                    'monthly': 'monthly',
-                    'quarterly': 'quarterly'
-                }
-            );
-
-        if (gr.getValue('u_payment_frequency') &&
-            !result.data.u_payment_frequency) {
-
-            result.warnings.push(
-                'Payment Frequency does not match an available choice.'
-            );
-        }
-
-        // Work environment
-        result.data.u_work_environment_and_systems2 =
-            this._mapChoice(
-                gr.getValue('u_work_environment_and_systems'),
-                {
-                    'coforge-hosted environment with authorized remote access':
-                        'coforge_hosted',
-
-                    "hosted on the client's servers but managed by coforge":
-                        'clients_servers_but_managed_by_coforge',
-
-                    'client-owned cloud hosting managed, supported by coforge through remote access':
-                        'client_owned_cloud_hosting_managed'
-                }
-            );
-
-        if (gr.getValue('u_work_environment_and_systems') &&
-            !result.data.u_work_environment_and_systems2) {
-
-            result.warnings.push(
-                'Work Environment does not match an available choice.'
-            );
-        }
-
-        // Client representative
-        result.data.u_client_representative =
-            this._getLookupName(
-                'sys_user',
-                gr.getValue('u_client_representative_name')
-            );
-
-        if (gr.getValue('u_client_representative_name') &&
-            !result.data.u_client_representative) {
-
-            result.warnings.push(
-                'Matching client representative not found or ambiguous.'
-            );
-        }
-
-        result.data.u_client_representative_title =
-            gr.getValue('u_client_representative_title') || '';
-
-        result.data.u_client_representative_email =
-            gr.getValue('u_client_representative_email') || '';
-
-        result.data.u_client_representative_additional_information =
-            gr.getValue('u_client_representative_additional_information') || '';
-
-        // Coforge representative
-        result.data.u_coforge_representative =
-            this._getLookupName(
-                'sys_user',
-                gr.getValue('u_coforge_representative_name')
-            );
-
-        if (gr.getValue('u_coforge_representative_name') &&
-            !result.data.u_coforge_representative) {
-
-            result.warnings.push(
-                'Matching Coforge representative not found or ambiguous.'
-            );
-        }
-
-        result.data.u_coforge_representative_title =
-            gr.getValue('u_coforge_representative_title') || '';
-
-        result.data.u_coforge_representative_email =
-            gr.getValue('u_coforge_representative_email') || '';
-
-        result.data.u_coforge_representative_additional_information =
-            gr.getValue('u_coforge_representative_additional_information') || '';
-    },
-
-    // ==========================================
-    // COMMON HELPER METHODS
-    // ==========================================
-
-    _getReferenceId: function(table, name) {
-
-        if (!name) {
-            return '';
-        }
-
-        var gr = new GlideRecordSecure(table);
-
-        gr.addQuery('name', name);
-        gr.setLimit(2);
-        gr.query();
-
-        if (gr.next()) {
-
-            var sysId = gr.getUniqueValue();
-
-            if (gr.next()) {
-                return '';
-            }
-
-            return sysId;
-        }
-
-        return '';
-    },
-
-    _getLookupName: function(table, name) {
-
-        if (!name) {
-            return '';
-        }
-
-        var gr = new GlideRecordSecure(table);
-
-        gr.addQuery('name', name);
-        gr.setLimit(2);
-        gr.query();
-
-        if (gr.next()) {
-
-            var lookupName = gr.getValue('name');
-
-            if (gr.next()) {
-                return '';
-            }
-
-            return lookupName || '';
-        }
-
-        return '';
-    },
-
-    _getChoiceValue: function(value, choices) {
-
-        if (!value) {
-            return '';
-        }
-
-        for (var i = 0; i < choices.length; i++) {
-
-            if (value == choices[i]) {
-                return choices[i];
-            }
-        }
-
-        return '';
-    },
-
-    _mapChoice: function(value, choices) {
-
-        if (!value) {
-            return '';
-        }
-
-        var key = String(value)
-            .replace(/^\s+|\s+$/g, '')
-            .replace(/[\u2013\u2014]/g, '-')
-            .toLowerCase();
-
-        if (Object.prototype.hasOwnProperty.call(choices, key)) {
-            return choices[key];
-        }
-
-        // Accept valid internal choice values as well
-        for (var label in choices) {
-
-            if (Object.prototype.hasOwnProperty.call(choices, label) &&
-                choices[label] == key) {
-
-                return choices[label];
-            }
-        }
-
-        return '';
-    },
-
-    type: 'CMProOpportunityUtils'
-});
+*** Script: ========== CM PRO EXECUTIVE REPORT ANALYSIS ==========
+*** Script: 
+========== TABLE HIERARCHY ==========
+*** Script: sn_lg_ops_contract_request -> sn_lg_ops_request -> task
+*** Script: 
+========== RELEVANT FIELDS ==========
+*** Script: Field: contract_document | Label: Contract document | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: sn_cm_core_document
+*** Script: Field: contract_request | Label: Contract request | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: sn_cm_core_contract_request
+*** Script: Field: contract_type | Label: Contract type | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: sn_cm_core_contract_type
+*** Script: Field: contract_value | Label: Calculated contract value | Type: Currency | Defined on: sn_lg_ops_contract_request
+*** Script: Field: contract_value_var | Label: Contract value | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: currency | Label: Currency | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: fx_currency
+*** Script: Field: end_date | Label: Contract end date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: expected_completion_date | Label: Expected completion date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: parent_contract | Label: Parent contract record | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: ast_contract
+*** Script: Field: previous_contract | Label: Previous contract record | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: ast_contract
+*** Script: Field: purpose_of_the_contract | Label: Purpose of the contract | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: signature_type | Label: Signature type | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: start_date | Label: Contract start date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_active_msa_attached | Label: Active MSA Attached | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_agreement_date | Label: Agreement Date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_annual_contract_value_acv | Label: Annual Contract Value (ACV) | Type: Integer | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_are_rfp_rfi_responses_to_be_incorporated_into_the_contract | Label: Are RFP/RFI responses to be incorporated into the contract? | Type: True/False | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_billing_currency | Label: Billing Currency | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: fx_currency
+*** Script: Field: u_buh_name | Label: BUH (name) | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: sys_user
+*** Script: Field: u_client_authorized_signatory_name | Label: Client Authorized Signatory Name | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: imp_user
+*** Script: Field: u_client_authorized_signatory_title | Label: Client Authorized Signatory Title | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_client_signature_date | Label: Client Signature Date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_coforge_authorized_signatory_name | Label: Coforge Authorized Signatory Name | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: sys_user
+*** Script: Field: u_coforge_authorized_signatory_title | Label: Coforge Authorized Signatory Title | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_coforge_contracting_entity | Label: Coforge Contracting Entity | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_coforge_signature_date | Label: Coforge Signature Date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_contract_currency | Label: Contract currency | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: fx_currency
+*** Script: Field: u_contract_term_type | Label: Contract Term Type | Type: Choice | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_contract_type2 | Label: Contract Type | Type: Choice | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_customer_contracting_entity | Label: Customer Contracting Entity | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_customer_headquarters_country | Label: Customer Headquarters Country | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_customer_legal_name | Label: Customer Legal Name | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_date_storage_volume | Label: Data Storage volume | Type: Integer | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_end_date | Label: End Date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_hosting_service_start_date | Label: Hosting Service Start Date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_is_the_customer_a_public_sector_undertaking_government_body_public_bank | Label: Is the customer a Public Sector Undertaking / government body / public bank? | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_is_the_customer_in_a_regulated_sector_bank_insurer_healthcare_telecom_other | Label: Is the customer in a regulated sector (bank, insurer, healthcare, telecom, other | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_is_this_statement_of_work_associated_with_an_existing_master_services_agreemen | Label: Is this Statement of Work associated with an existing Master Services Agreement | Type: True/False | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_msa_end_date | Label: MSA end date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_opportunity_id | Label: Opportunity ID | Type: Reference | Defined on: sn_lg_ops_contract_request | Reference: u_contract_legal_staging
+*** Script: Field: u_potential_contract_value_pcv | Label: Potential Contract Value (PCV) | Type: Integer | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_pricing_and_payment_schedule | Label: Pricing and Payment Schedule | Type: Table Name | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_project_start_date | Label: Project Start Date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_sow_date | Label: SOW Date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_start_date | Label: Start Date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_state_of | Label: State of Governing Law | Type: String | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_target_signature_date | Label: Target signature date | Type: Date | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_term_duration_months | Label: Term Duration (Months) | Type: Integer | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_total_contract_value_tcv | Label: Total Contract Value (TCV) | Type: Integer | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_total_estimated_fees | Label: Total Estimated Fees | Type: Decimal | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_total_fees | Label: Total Fees | Type: Currency | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_total_fees_for_service_providers | Label: Total Fees for Service Providers | Type: Currency | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_total_fees_per_hour | Label: Total Fees Per Hour | Type: Decimal | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_total_fee_billing_unit | Label: Total Fee Billing Unit | Type: Choice | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_total_payment_amount_us | Label: Total Payment Amount (US$) | Type: Integer | Defined on: sn_lg_ops_contract_request
+*** Script: Field: u_total_service_provider | Label: Total Service Provider | Type: Integer | Defined on: sn_lg_ops_contract_request
+*** Script: Field: assignment_group_permission | Label: Assignment group permission | Type: String | Defined on: sn_lg_ops_request
+*** Script: Field: submitted_by | Label: Submitted by | Type: Reference | Defined on: sn_lg_ops_request | Reference: sys_user
+*** Script: Field: active | Label: Active | Type: True/False | Defined on: task
+*** Script: Field: additional_assignee_list | Label: Additional assignee list | Type: List | Defined on: task | Reference: sys_user
+*** Script: Field: approval | Label: Approval | Type: String | Defined on: task
+*** Script: Field: approval_history | Label: Approval history | Type: Journal | Defined on: task
+*** Script: Field: approval_set | Label: Approval set | Type: Date/Time | Defined on: task
+*** Script: Field: assigned_to | Label: Assigned to | Type: Reference | Defined on: task | Reference: sys_user
+*** Script: Field: assignment_group | Label: Assignment group | Type: Reference | Defined on: task | Reference: sys_user_group
+*** Script: Field: business_duration | Label: Business duration | Type: Duration | Defined on: task
+*** Script: Field: calendar_duration | Label: Duration | Type: Duration | Defined on: task
+*** Script: Field: closed_at | Label: Closed | Type: Date/Time | Defined on: task
+*** Script: Field: closed_by | Label: Closed by | Type: Reference | Defined on: task | Reference: sys_user
+*** Script: Field: close_notes | Label: Close notes | Type: String | Defined on: task
+*** Script: Field: contract | Label: Contract | Type: Reference | Defined on: task | Reference: ast_contract
+*** Script: Field: due_date | Label: Due date | Type: Date/Time | Defined on: task
+*** Script: Field: reassignment_count | Label: Reassignment count | Type: Integer | Defined on: task
+*** Script: Field: sn_esign_document | Label: E-signature document | Type: Reference | Defined on: task | Reference: sys_attachment
+*** Script: Field: sn_esign_esignature_configuration | Label: E-signature template | Type: Reference | Defined on: task | Reference: sn_esign_configuration
+*** Script: Field: state | Label: State | Type: Integer | Defined on: task
+*** Script: Field: sys_mod_count | Label: Updates | Type: Integer | Defined on: task
+*** Script: Field: sys_updated_by | Label: Updated by | Type: String | Defined on: task
+*** Script: Field: sys_updated_on | Label: Updated | Type: Date/Time | Defined on: task
+*** Script: Field: upon_approval | Label: Upon approval | Type: String | Defined on: task
+*** Script: Relevant dictionary entries: 80
+*** Script: 
+========== CHOICE VALUES ==========
+*** Script: Table: sn_lg_ops_contract_request | Field: signature_type | Label: Electronic signature | Value: esign
+*** Script: Table: sn_lg_ops_contract_request | Field: signature_type | Label: Wet signature | Value: wet_signature
+*** Script: Table: sn_lg_ops_contract_request | Field: signature_type | Label: Mixed signature | Value: mixed_signature
+*** Script: Table: sn_lg_ops_contract_request | Field: signature_type | Label: Offline signature | Value: offline_signature
+*** Script: Table: sn_lg_ops_request | Field: state | Label: Draft | Value: 2
+*** Script: Table: sn_lg_ops_request | Field: state | Label: New | Value: 1
+*** Script: Table: sn_lg_ops_request | Field: state | Label: Assigned | Value: 11
+*** Script: Table: sn_lg_ops_request | Field: state | Label: Work In Progress | Value: 18
+*** Script: Table: sn_lg_ops_request | Field: state | Label: Closed Complete | Value: 3
+*** Script: Table: sn_lg_ops_request | Field: state | Label: Closed Incomplete | Value: 4
+*** Script: Table: sn_lg_ops_request | Field: state | Label: Approved | Value: 5
+*** Script: Table: sn_lg_ops_request | Field: state | Label: Rejected | Value: 6
+*** Script: Table: sn_lg_ops_request | Field: state | Label: Cancelled | Value: 7
+*** Script: Table: task | Field: state | Label: Pending | Value: -5
+*** Script: Table: task | Field: state | Label: Open | Value: 1
+*** Script: Table: task | Field: state | Label: Work in Progress | Value: 2
+*** Script: Table: task | Field: state | Label: Closed Complete | Value: 3
+*** Script: Table: task | Field: state | Label: Closed Incomplete | Value: 4
+*** Script: Table: task | Field: state | Label: Closed Skipped | Value: 7
+*** Script: Table: sn_lg_ops_contract_request | Field: u_contract_type2 | Label: Non-Disclosure Agreement | Value: non_disclosure_agreement
+*** Script: Table: sn_lg_ops_contract_request | Field: u_contract_type2 | Label: Master Service Agreement | Value: master_service_agreement
+*** Script: Table: sn_lg_ops_contract_request | Field: u_contract_type2 | Label: Statement of Work | Value: statement_of_work
+*** Script: Table: sn_lg_ops_contract_request | Field: u_state_of | Label: California | Value: California
+*** Script: Table: sn_lg_ops_contract_request | Field: u_state_of | Label: Texas | Value: Texas
+*** Script: Table: sn_lg_ops_contract_request | Field: u_state_of | Label: Georgia | Value: Georgia
+*** Script: Table: sn_lg_ops_contract_request | Field: u_state_of | Label: Indiana | Value: Indiana
+*** Script: Table: sn_lg_ops_contract_request | Field: u_state_of | Label: New York | Value: New York
+*** Script: Table: sn_lg_ops_contract_request | Field: u_state_of | Label: Uttar Pradesh | Value: Uttar Pradesh
+*** Script: Table: sn_lg_ops_contract_request | Field: u_state_of | Label: Michigan | Value: Michigan
+*** Script: Table: sn_lg_ops_contract_request | Field: u_state_of | Label: New Jersey | Value: New Jersey
+*** Script: 
+========== TOTAL CONTRACT REQUESTS ==========
+Source descriptor is empty while recording access for table sn_lg_ops_contract_request: no thrown error
+Security restricted: Read operation on table 'sn_lg_ops_contract_request' from scope 'Global' was denied because the source could not be found. Please contact the application admin.
+Security restricted: Read operation on table 'sn_lg_ops_contract_request' from scope 'Global' was denied. The application 'Legal Request Management' must declare a Restricted Caller Access privilege. Please contact the application admin to update their access requests.
+*** Script: 
+========== COUNT BY STATE ==========
+Source descriptor is empty while recording access for table sn_lg_ops_contract_request: no thrown error
+Security restricted: Read operation on table 'sn_lg_ops_contract_request' from scope 'Global' was denied because the source could not be found. Please contact the application admin.
+Security restricted: Read operation on table 'sn_lg_ops_contract_request' from scope 'Global' was denied. The application 'Legal Request Management' must declare a Restricted Caller Access privilege. Please contact the application admin to update their access requests.
+*** Script: 
+========== COUNT BY ACTIVE ==========
+Source descriptor is empty while recording access for table sn_lg_ops_contract_request: no thrown error
+Security restricted: Read operation on table 'sn_lg_ops_contract_request' from scope 'Global' was denied because the source could not be found. Please contact the application admin.
+Security restricted: Read operation on table 'sn_lg_ops_contract_request' from scope 'Global' was denied. The application 'Legal Request Management' must declare a Restricted Caller Access privilege. Please contact the application admin to update their access requests.
+*** Script: 
+========== ANALYSIS COMPLETED ==========
